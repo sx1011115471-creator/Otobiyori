@@ -16,4 +16,6 @@ dotnet publish .\Otobiyori.csproj -c Release -r win-x64 --self-contained true -o
 
 支持 MP3、WAV、WMA、M4A、AAC、FLAC 和 Ogg Vorbis，可导入 M3U、M3U8 本地歌单。网络搜索的播放和下载能力由各来源提供。
 
-本项目署名 `BY @YUZUCREATION`。第三方代码、字体和图标的许可及来源保留于 [Assets/ThirdParty](Assets/ThirdParty)。
+## 许可证
+
+音日和的原创代码采用 [MIT 许可证](LICENSE)，署名 `BY @YUZUCREATION`。第三方代码、字体和图标按各自的许可证使用，详见 [第三方许可与来源](Assets/ThirdParty/Sources.txt)。
