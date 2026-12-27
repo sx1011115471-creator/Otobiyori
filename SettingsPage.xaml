@@ -1,0 +1,237 @@
+<!-- BY @YUZUCREATION -->
+<UserControl x:Class="Otobiyori.SettingsPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Otobiyori">
+    <UserControl.Resources>
+        <Style x:Key="SettingSwitch" TargetType="CheckBox">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FontSize" Value="15" />
+            <Setter Property="Foreground" Value="{StaticResource Ink}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Grid Background="Transparent" MinHeight="33">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <ContentPresenter VerticalAlignment="Center" />
+                            <Grid Grid.Column="1" Width="37" Height="21" VerticalAlignment="Center" Margin="16,0,0,0">
+                                <Border CornerRadius="11" Background="{StaticResource Rail}" />
+                                <Border x:Name="OnTint" CornerRadius="11" Background="{StaticResource PrimaryFill}" Opacity="0" />
+                                <Border x:Name="HoverTint" CornerRadius="11" Background="#22FFFFFF" Visibility="Collapsed" />
+                                <Ellipse x:Name="Thumb" Width="13" Height="13" Fill="{StaticResource Ink}"
+                                         HorizontalAlignment="Left" Margin="4,0">
+                                    <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
+                                </Ellipse>
+                            </Grid>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="OnTint" Property="Opacity" Value="1" />
+                                <Setter TargetName="Thumb" Property="RenderTransform">
+                                    <Setter.Value><TranslateTransform X="16" /></Setter.Value>
+                                </Setter>
+                                <Setter TargetName="Thumb" Property="Fill" Value="{StaticResource AccentInk}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="HoverTint" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Thumb" Property="Opacity" Value="0.65" />
+                            </Trigger>
+                            <MultiTrigger>
+                                <MultiTrigger.Conditions>
+                                    <Condition Property="local:PageMotion.Enabled" Value="True" />
+                                    <Condition Property="IsChecked" Value="True" />
+                                </MultiTrigger.Conditions>
+                                <MultiTrigger.EnterActions><BeginStoryboard><Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="0" To="16" Duration="0:0:0.17" FillBehavior="Stop" />
+                                    <DoubleAnimation Storyboard.TargetName="OnTint" Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.17" FillBehavior="Stop" />
+                                </Storyboard></BeginStoryboard></MultiTrigger.EnterActions>
+                                <MultiTrigger.ExitActions><BeginStoryboard><Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="Thumb" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="16" To="0" Duration="0:0:0.17" FillBehavior="Stop" />
+                                    <DoubleAnimation Storyboard.TargetName="OnTint" Storyboard.TargetProperty="Opacity" From="1" To="0" Duration="0:0:0.17" FillBehavior="Stop" />
+                                </Storyboard></BeginStoryboard></MultiTrigger.ExitActions>
+                            </MultiTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="EqualizerBand" TargetType="Slider" BasedOn="{StaticResource MusicSlider}">
+            <Setter Property="Minimum" Value="-12" />
+            <Setter Property="Maximum" Value="12" />
+            <Setter Property="IsSnapToTickEnabled" Value="True" />
+            <Setter Property="TickFrequency" Value="1" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Margin" Value="0,0,12,0" />
+        </Style>
+        <Style x:Key="BandText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{StaticResource Muted}" />
+            <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
+        </Style>
+        <Style x:Key="SettingChoices" TargetType="ListBox" BasedOn="{StaticResource MusicList}">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="ScrollViewer.CanContentScroll" Value="False" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="ItemsPanel"><Setter.Value><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></Setter.Value></Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource ImportedPlaylistRow}">
+                        <Setter Property="Margin" Value="0,0,6,0" />
+                        <Setter Property="Padding" Value="12,0" />
+                        <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid Margin="30,22,30,18" MaxWidth="700" HorizontalAlignment="Stretch">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="*" /><RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <TextBlock Text="设置" FontWeight="SemiBold" FontSize="30" />
+        <ListBox x:Name="Categories" Style="{StaticResource MusicList}" Grid.Row="1" Margin="0,15,0,14" Padding="0" BorderThickness="0"
+                 Background="Transparent" FocusVisualStyle="{x:Null}" SelectionChanged="OnCategoryChanged"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="设置分类">
+            <ListBox.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+            </ListBox.ItemsPanel>
+            <ListBox.Resources>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource ImportedPlaylistRow}">
+                    <Setter Property="Margin" Value="0,0,5,0" />
+                    <Setter Property="Padding" Value="15,0" />
+                    <Setter Property="FontSize" Value="14" />
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Content, RelativeSource={RelativeSource Self}}" />
+                </Style>
+            </ListBox.Resources>
+            <ListBoxItem Content="常规" /><ListBoxItem Content="播放" /><ListBoxItem Content="下载" />
+            <ListBoxItem Content="歌词" /><ListBoxItem Content="实验室" /><ListBoxItem Content="关于" />
+        </ListBox>
+        <local:LinearScrollViewer x:Name="SettingsScroll" Grid.Row="2" Style="{StaticResource MusicScrollViewer}"
+                                  CanContentScroll="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                  Focusable="False" Padding="0,0,8,0">
+            <Border Background="{StaticResource Field}" CornerRadius="12" Padding="17" VerticalAlignment="Top">
+                <Grid x:Name="Panels">
+                    <StackPanel>
+                        <TextBlock Text="关闭按钮" FontSize="15" Margin="0,0,0,6" />
+                        <ListBox x:Name="CloseActionSetting" Style="{StaticResource SettingChoices}" AutomationProperties.Name="关闭按钮">
+                            <ListBoxItem Content="关闭 Otobiyori" /><ListBoxItem Content="最小化" />
+                        </ListBox>
+                        <CheckBox x:Name="SystemScaleSetting" Style="{StaticResource SettingSwitch}" Content="禁用系统缩放比例" Margin="0,8,0,0" />
+                        <CheckBox x:Name="StartupSetting" Style="{StaticResource SettingSwitch}" Content="开机自动运行" />
+                        <CheckBox x:Name="MotionSetting" Style="{StaticResource SettingSwitch}" Content="启动和页面切换动画" />
+                    </StackPanel>
+                    <StackPanel Visibility="Collapsed">
+                        <CheckBox x:Name="PreventSleepSetting" Style="{StaticResource SettingSwitch}" Content="播放音乐时阻止休眠" />
+                        <CheckBox x:Name="RememberPositionSetting" Style="{StaticResource SettingSwitch}" Content="记录播放进度" />
+                        <CheckBox x:Name="FadeSetting" Style="{StaticResource SettingSwitch}" Content="音乐淡入淡出" />
+                        <CheckBox x:Name="PauseDuringPubgSetting" Style="{StaticResource SettingSwitch}" Content="PUBG 对局中暂停音乐"
+                                  ToolTip="需加载随软件附带的 Overwolf 组件。上飞机时暂停，比赛结算或回大厅后继续播放。" />
+                        <CheckBox x:Name="SystemVolumeSetting" Style="{StaticResource SettingSwitch}" Content="跟随系统音量" />
+                        <CheckBox x:Name="AdaptiveVolumeSetting" Content="自适应音量平衡"
+                                  ToolTip="前台声音稳定后按轻、中、强三档降低音量，短暂停顿保持当前档位。跟随系统音量开启时暂停自适应。"
+                                  ToolTipService.ShowOnDisabled="True">
+                            <CheckBox.Style>
+                                <Style TargetType="CheckBox" BasedOn="{StaticResource SettingSwitch}">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=SystemVolumeSetting}" Value="True">
+                                            <Setter Property="IsEnabled" Value="False" />
+                                            <Setter Property="Opacity" Value="0.48" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </CheckBox.Style>
+                        </CheckBox>
+                        <CheckBox x:Name="StereoSetting" Style="{StaticResource SettingSwitch}" Content="立体音效" />
+                        <CheckBox x:Name="RoundCoverSetting" Style="{StaticResource SettingSwitch}" Content="圆形唱片封面" />
+                        <TextBlock Text="播放设备" FontSize="15" Margin="0,10,0,6" />
+                        <ListBox x:Name="OutputDeviceSetting" Style="{StaticResource SettingChoices}" MaxHeight="108"
+                                 DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="播放设备" />
+                        <TextBlock Text="在本地曲库或搜索结果双击歌曲时" FontSize="15" Margin="0,10,0,6" />
+                        <ListBox x:Name="DoubleClickSetting" Style="{StaticResource SettingChoices}" AutomationProperties.Name="双击歌曲时">
+                            <ListBoxItem Content="替换当前播放队列" /><ListBoxItem Content="添加到播放队列末尾" />
+                        </ListBox>
+                        <DockPanel LastChildFill="True">
+                            <TextBlock Text="{Binding Value, ElementName=VolumeSetting, StringFormat={}{0:0}%}" DockPanel.Dock="Right"
+                                       Foreground="{StaticResource Muted}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                            <TextBlock Text="软件音量" DockPanel.Dock="Left" FontSize="15" VerticalAlignment="Center" Margin="0,0,15,0" />
+                            <Slider x:Name="VolumeSetting" Style="{StaticResource MusicSlider}" Minimum="0" Maximum="100" Height="32"
+                                    IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="软件音量" />
+                        </DockPanel>
+                        <TextBlock Text="默认播放方式" FontSize="15" Margin="0,12,0,6" />
+                        <ListBox x:Name="ModeSetting" Style="{StaticResource SettingChoices}" AutomationProperties.Name="默认播放方式">
+                            <ListBoxItem Content="顺序播放" /><ListBoxItem Content="随机播放" /><ListBoxItem Content="单曲循环" />
+                            <ListBoxItem Content="歌单内循环" />
+                        </ListBox>
+                    </StackPanel>
+                    <StackPanel Visibility="Collapsed">
+                        <CheckBox x:Name="AutoFillSetting" Style="{StaticResource SettingSwitch}" Content="自动补齐音源" />
+                        <CheckBox x:Name="DownloadSetting" Style="{StaticResource SettingSwitch}" Content="尝试全自动下载" />
+                        <TextBlock Text="检测到网易云客户端后，优先匹配本地下载。授权后也可以补齐账号有权限下载的会员曲目。"
+                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,12" />
+                        <TextBlock Text="导入时下载失败" FontSize="15" Margin="0,0,0,6" />
+                        <ListBox x:Name="DownloadFailureSetting" Style="{StaticResource SettingChoices}" AutomationProperties.Name="导入时下载失败">
+                            <ListBoxItem Content="保留曲目" /><ListBoxItem Content="跳过曲目" />
+                        </ListBox>
+                        <TextBlock Text="导入时找不到音源" FontSize="15" Margin="0,8,0,6" />
+                        <ListBox x:Name="NoSourceSetting" Style="{StaticResource SettingChoices}" AutomationProperties.Name="导入时找不到音源">
+                            <ListBoxItem Content="保留曲目" /><ListBoxItem Content="跳过曲目" />
+                        </ListBox>
+                        <TextBlock Text="音频保存位置" FontSize="15" Margin="0,0,0,7" />
+                        <TextBlock x:Name="FolderSetting" Foreground="{StaticResource Muted}" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                            <Button Style="{StaticResource FlatButton}" Content="更改位置" Click="OnChooseFolder" />
+                            <Button Style="{StaticResource FlatButton}" Content="恢复默认" Click="OnRestoreFolder" />
+                        </StackPanel>
+                    </StackPanel>
+                    <CheckBox x:Name="LyricsSetting" Style="{StaticResource SettingSwitch}" Content="在播放页显示歌词" Visibility="Collapsed" />
+                    <StackPanel Visibility="Collapsed">
+                        <CheckBox x:Name="HigherQualitySetting" Style="{StaticResource SettingSwitch}" Content="更高音质" />
+                        <TextBlock Text="下次在线播放网易云歌曲时，优先尝试无损或高码率音源。"
+                                   Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,3,0,13" />
+                        <CheckBox x:Name="EqualizerSetting" Style="{StaticResource SettingSwitch}" Content="均衡器" />
+                        <Grid Margin="0,5,0,0" IsEnabled="{Binding IsChecked, ElementName=EqualizerSetting}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="76" /><ColumnDefinition Width="*" /><ColumnDefinition Width="62" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" /><RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Style="{StaticResource BandText}" Text="60 Hz" />
+                            <Slider Grid.Column="1" x:Name="BassSetting" Style="{StaticResource EqualizerBand}" AutomationProperties.Name="60 Hz 增益" />
+                            <TextBlock Grid.Column="2" Style="{StaticResource BandText}" Text="{Binding Value, ElementName=BassSetting, StringFormat={}{0:+0;-0;0} dB}" />
+                            <TextBlock Grid.Row="1" Style="{StaticResource BandText}" Text="250 Hz" />
+                            <Slider Grid.Row="1" Grid.Column="1" x:Name="LowMidSetting" Style="{StaticResource EqualizerBand}" AutomationProperties.Name="250 Hz 增益" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Style="{StaticResource BandText}" Text="{Binding Value, ElementName=LowMidSetting, StringFormat={}{0:+0;-0;0} dB}" />
+                            <TextBlock Grid.Row="2" Style="{StaticResource BandText}" Text="1 kHz" />
+                            <Slider Grid.Row="2" Grid.Column="1" x:Name="MidSetting" Style="{StaticResource EqualizerBand}" AutomationProperties.Name="1 kHz 增益" />
+                            <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource BandText}" Text="{Binding Value, ElementName=MidSetting, StringFormat={}{0:+0;-0;0} dB}" />
+                            <TextBlock Grid.Row="3" Style="{StaticResource BandText}" Text="4 kHz" />
+                            <Slider Grid.Row="3" Grid.Column="1" x:Name="PresenceSetting" Style="{StaticResource EqualizerBand}" AutomationProperties.Name="4 kHz 增益" />
+                            <TextBlock Grid.Row="3" Grid.Column="2" Style="{StaticResource BandText}" Text="{Binding Value, ElementName=PresenceSetting, StringFormat={}{0:+0;-0;0} dB}" />
+                            <TextBlock Grid.Row="4" Style="{StaticResource BandText}" Text="12 kHz" />
+                            <Slider Grid.Row="4" Grid.Column="1" x:Name="TrebleSetting" Style="{StaticResource EqualizerBand}" AutomationProperties.Name="12 kHz 增益" />
+                            <TextBlock Grid.Row="4" Grid.Column="2" Style="{StaticResource BandText}" Text="{Binding Value, ElementName=TrebleSetting, StringFormat={}{0:+0;-0;0} dB}" />
+                        </Grid>
+                        <Button Style="{StaticResource FlatButton}" Content="恢复平直" HorizontalAlignment="Left" Margin="0,7,0,0"
+                                Click="OnResetEqualizer" />
+                    </StackPanel>
+                    <StackPanel Visibility="Collapsed">
+                        <TextBlock Text="Otobiyori MusicPlayer" FontSize="22" FontFamily="./Assets/Brand/#Kalam" />
+                        <TextBlock x:Name="VersionLabel" Foreground="{StaticResource Muted}" Margin="0,7,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </local:LinearScrollViewer>
+        <Grid Grid.Row="3" Margin="0,12,8,0">
+            <TextBlock x:Name="SaveStatus" Foreground="{StaticResource Muted}" VerticalAlignment="Center"
+                       AutomationProperties.LiveSetting="Polite" />
+        </Grid>
+    </Grid>
+</UserControl>

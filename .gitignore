@@ -1,0 +1,13 @@
+# BY @YUZUCREATION
+/bin/
+/obj/
+/dist/
+
+/.vs/
+*.user
+*.suo
+*.log
+.env
+.env.*
+*.pfx
+*.p12

@@ -1,0 +1,34 @@
+<!-- BY @YUZUCREATION -->
+<UserControl x:Class="Otobiyori.NetEaseAuthorizationPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsVisibleChanged="OnVisibilityChanged">
+    <Grid Margin="30,21,30,17">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <DockPanel Margin="0,0,0,14" LastChildFill="True">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Button x:Name="RetryAudioButton" Content="补齐缺失音源" Style="{StaticResource PrimaryButton}"
+                        Click="OnRetryAudio" Height="34" Margin="0,0,4,0" Visibility="Collapsed" />
+                <Button Content="打开登录页" Style="{StaticResource FlatButton}" Click="OnOpenLogin" Height="34" />
+                <Button x:Name="RevokeButton" Content="退出授权" Style="{StaticResource FlatButton}" Click="OnRevoke"
+                        Height="34" Margin="4,0,0,0" Visibility="Collapsed" />
+            </StackPanel>
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock Text="网易云授权" FontSize="27" FontWeight="SemiBold" />
+                <TextBlock x:Name="AuthorizationStatus" Text="尚未授权" Margin="0,4,0,0" Foreground="{StaticResource Muted}"
+                           AutomationProperties.LiveSetting="Polite" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+        </DockPanel>
+        <Border Grid.Row="1" Background="{StaticResource Field}" CornerRadius="11">
+            <Grid>
+                <TextBlock x:Name="WebMessage" Text="正在打开网易云官方登录页…" Foreground="{StaticResource Muted}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" Margin="15"
+                           AutomationProperties.LiveSetting="Polite" />
+                <ContentPresenter x:Name="WebHost" Margin="7" Visibility="Hidden" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

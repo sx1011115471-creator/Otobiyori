@@ -1,0 +1,34 @@
+<!-- BY @YUZUCREATION -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows10.0.17763.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Version>0.19.24</Version>
+    <Product>音日和</Product>
+    <Description>BY @YUZUCREATION</Description>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Brand\Otobiyori.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Remove="System.Drawing;System.Windows.Forms" />
+    <Resource Include="Assets\Brand\Otobiyori.ico;Assets\Brand\PlayerMark.json;Assets\Brand\Kalam-Regular.ttf;Assets\Brand\DefaultCover.png" />
+    <Resource Include="Assets\Navigation\*.svg" />
+    <Content Include="Assets\ThirdParty\*.txt" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="tools\PubgBridge\*" Link="PubgBridge\%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" />
+    <PackageReference Include="TagLibSharp" Version="2.3.0" />
+    <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.1" />
+    <PackageReference Include="SQLitePCLRaw.provider.winsqlite3" Version="2.1.11" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
+    <PackageReference Include="NAudio.Vorbis" Version="1.5.0" />
+    <PackageReference Include="NVorbis" Version="0.10.5" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+  </ItemGroup>
+  <Target Name="CopyPubgBridgeIcons" AfterTargets="Publish">
+    <Copy SourceFiles="Assets\Brand\Otobiyori.png;Assets\Brand\Otobiyori.ico"
+          DestinationFolder="$(PublishDir)PubgBridge" SkipUnchangedFiles="true" />
+  </Target>
+</Project>
