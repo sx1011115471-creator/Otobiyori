@@ -19,12 +19,23 @@ internal sealed class PubgFrameCapture : IDisposable
     private OutputDescription _output;
     internal Size ClientSize { get; private set; }
 
-    internal const double ResultsHeight = 0.23;
-    internal const double CabinHeight = 0.26;
+    internal const double ResultsHeight = 0.34;
+    internal const double StartHeight = 0.55;
+    internal const double ScoreHeight = 0.09;
 
-    internal static Rectangle Region(int width, int height, bool inMatch) => inMatch
-        ? new Rectangle(0, 0, width, (int)Math.Round(height * ResultsHeight))
-        : Rectangle.FromLTRB(0, height - (int)Math.Round(height * CabinHeight), Math.Min(width, height * 46 / 100), height);
+    // Pack the score clock, countdown and cabin into one small GPU readback, all from the same frame.
+    internal static Rectangle[] Regions(int width, int height, bool inMatch)
+    {
+        if (inMatch) return [new Rectangle(0, 0, width, (int)Math.Round(height * ResultsHeight))];
+        var band = Math.Min(width, height / 2);
+        var center = (width - band) / 2;
+        var score = (int)Math.Round(height * ScoreHeight);
+        var cabin = (int)Math.Round(height * 0.26);
+        var countdown = (int)Math.Round(height * StartHeight) - score - cabin;
+        return [new Rectangle(center, 0, band, score),
+            new Rectangle(center, height / 2, band, countdown),
+            new Rectangle(0, height - cabin, band, cabin)];
+    }
 
     internal Bitmap? Capture(IntPtr window, bool inMatch)
     {
@@ -55,9 +66,10 @@ internal sealed class PubgFrameCapture : IDisposable
                     if (frame.LastPresentTime == 0 || frame.ProtectedContentMaskedOut ||
                         !TryGetClient(window, out var current) || current != client) return null;
                     using var texture = resource.QueryInterface<ID3D11Texture2D>();
-                    var region = Region(client.Width, client.Height, inMatch);
-                    region.Offset(client.Left - bounds.Left, client.Top - bounds.Top);
-                    var pixels = ReadRegion(texture, region, bounds.Size);
+                    var regions = Regions(client.Width, client.Height, inMatch);
+                    for (var i = 0; i < regions.Length; i++)
+                        regions[i].Offset(client.Left - bounds.Left, client.Top - bounds.Top);
+                    var pixels = ReadRegions(texture, regions, bounds.Size);
                     if (pixels is null) return null;
                     if (GetForegroundWindow() == window)
                     {
@@ -105,10 +117,10 @@ internal sealed class PubgFrameCapture : IDisposable
         }
     }
 
-    private Bitmap? ReadRegion(ID3D11Texture2D texture, Rectangle client, Size desktop)
+    private (Rectangle Region, RotateFlipType Rotate) Orient(Rectangle client, Size desktop)
     {
         // DXGI always supplies the unrotated surface, even on a portrait display.
-        var (region, rotate) = _output.Rotation switch
+        return _output.Rotation switch
         {
             ModeRotation.Rotate90 => (new Rectangle(client.Top, desktop.Width - client.Right, client.Height, client.Width),
                 RotateFlipType.Rotate90FlipNone),
@@ -118,8 +130,14 @@ internal sealed class PubgFrameCapture : IDisposable
                 RotateFlipType.Rotate270FlipNone),
             _ => (client, RotateFlipType.RotateNoneFlipNone),
         };
+    }
+
+    private Bitmap? ReadRegions(ID3D11Texture2D texture, Rectangle[] regions, Size desktop)
+    {
         var source = texture.Description;
-        if (source.Format != Format.B8G8R8A8_UNorm || region.Right > source.Width || region.Bottom > source.Height) return null;
+        if (source.Format != Format.B8G8R8A8_UNorm) return null;
+        var size = new Size(regions[0].Width, regions.Sum(part => part.Height));
+        var (region, rotate) = Orient(new Rectangle(Point.Empty, size), size);
         if (_staging is null || _staging.Description.Width != region.Width || _staging.Description.Height != region.Height)
         {
             _staging?.Dispose();
@@ -127,9 +145,17 @@ internal sealed class PubgFrameCapture : IDisposable
                 mipLevels: 1, bindFlags: BindFlags.None, usage: ResourceUsage.Staging, cpuAccessFlags: CpuAccessFlags.Read));
         }
 
-        var box = new Box(region.Left, region.Top, 0, region.Right, region.Bottom, 1);
-        _context!.CopySubresourceRegion(_staging, 0, 0, 0, 0, texture, 0, box);
-        _context.Flush();
+        var top = 0;
+        foreach (var part in regions)
+        {
+            var (area, _) = Orient(part, desktop);
+            if (area.Left < 0 || area.Top < 0 || area.Right > source.Width || area.Bottom > source.Height) return null;
+            var (destination, _) = Orient(new Rectangle(0, top, part.Width, part.Height), size);
+            var box = new Box(area.Left, area.Top, 0, area.Right, area.Bottom, 1);
+            _context!.CopySubresourceRegion(_staging, 0, (uint)destination.Left, (uint)destination.Top, 0, texture, 0, box);
+            top += part.Height;
+        }
+        _context!.Flush();
         var deadline = Environment.TickCount64 + 20;
         MappedSubresource mapped;
         while (true)

@@ -7,7 +7,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.19.26</Version>
+    <Version>0.19.27</Version>
     <Product>音日和</Product>
     <Description>BY @YUZUCREATION</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>

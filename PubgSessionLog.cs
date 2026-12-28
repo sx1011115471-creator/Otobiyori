@@ -12,19 +12,17 @@ internal sealed class PubgSessionLog
     private const int MaxRead = 1024 * 1024;
     private long _position;
     private DateTime _earliest;
-    private DateTime? _joined;
-    private DateTime? _loaded;
-    private string _mode = "";
+    private string? _mode;
 
-    internal bool WaitingForPlane => _loaded.HasValue &&
-        (_mode.StartsWith("BATTLEROYALE", StringComparison.Ordinal) ||
-         _mode is "RANKED" or "COMPETITIVE" or "SOLO" or "DUO" or "SQUAD");
+    internal bool IsDeathmatch => _mode is "TDM" or "TEAMDEATHMATCH";
+    internal bool IsBattleRoyale => _mode is "IBR" or "RANKED" or "COMPETITIVE" or "SOLO" or "DUO" or "SQUAD" ||
+        _mode?.StartsWith("BATTLEROYALE", StringComparison.Ordinal) == true;
     internal string ModeLabel => _mode switch
     {
         "IBR" => "激战大逃杀",
-        "TDM" => "团队死斗",
+        _ when IsDeathmatch => "团队死斗",
         "MOD" => "MOD 对局",
-        _ when WaitingForPlane => "大逃杀",
+        _ when IsBattleRoyale => "大逃杀",
         _ => "PUBG 对局",
     };
 
@@ -35,19 +33,7 @@ internal sealed class PubgSessionLog
         Finish();
     }
 
-    internal void Finish()
-    {
-        _mode = "";
-        _joined = _loaded = null;
-    }
-
-    internal bool ShouldPause(DateTime now)
-    {
-        if (_loaded is not { } loaded) return false;
-        // The map loads before boarding. Give the cabin HUD priority over this fallback.
-        var elapsed = now - loaded;
-        return elapsed >= TimeSpan.FromSeconds(WaitingForPlane ? 90 : 2) && elapsed < TimeSpan.FromMinutes(50);
-    }
+    internal void Finish() => _mode = null;
 
     internal bool Update(DateTime now)
     {
@@ -79,7 +65,7 @@ internal sealed class PubgSessionLog
             if (line.Length < 26 || line[0] != '[') continue;
             var joining = line.IndexOf("UTslGameInstance::JoinToDedicatedServer()"u8) >= 0;
             var leaving = line.IndexOf("Stat DumpHitches -stop"u8) >= 0;
-            if (!joining && !leaving && line.IndexOf("r.CGV.Intensity ="u8) < 0) continue;
+            if (!joining && !leaving) continue;
             if (!DateTime.TryParseExact(Encoding.ASCII.GetString(line.Slice(1, 23)), "yyyy.MM.dd-HH.mm.ss:fff",
                     CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time) ||
                 time < _earliest || time > now.AddSeconds(5)) continue;
@@ -91,14 +77,8 @@ internal sealed class PubgSessionLog
             }
             else if (joining)
             {
-                ended |= _loaded.HasValue;
-                Finish();
+                ended |= _mode is not null;
                 _mode = ReadMode(line);
-                _joined = time;
-            }
-            else if (_joined is { } joined && time >= joined && (time - joined).TotalMinutes <= 2)
-            {
-                _loaded ??= time;
             }
         }
         return ended;

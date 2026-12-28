@@ -82,6 +82,7 @@ public partial class MainWindow : Window
     private long _fadeStart;
     private double _fadeFrom;
     private double _fadeTo;
+    private bool _pubgFade;
     private double _gain = 1;
     private double _localVolume = 52;
     private Slider? _pointerSlider;
@@ -542,7 +543,7 @@ public partial class MainWindow : Window
             _queue.SetMode(preferences.Mode, _current);
             Stage.SetPlaybackMode(_queue.Mode);
         }
-        if (!preferences.FadeMusic && _fadeClock.IsEnabled)
+        if (!preferences.FadeMusic && _fadeClock.IsEnabled && !_pubgFade)
         {
             _fadeClock.Stop();
             _gain = _fadeTo;
@@ -1777,20 +1778,25 @@ public partial class MainWindow : Window
 
     private void OnMediaEnded(object? sender, EventArgs e)
     {
-        if (sender != _player || _pubgPausedSong is not null)
-        {
-            return;
-        }
+        if (sender != _player) return;
 
+        // The track may finish during the fade-out. Prepare the next track silently.
+        var pausedForMatch = _pubgPausedSong is not null;
         _audible = false;
         if (_queue.Mode == PlaybackMode.RepeatOne ||
             (_queue.Mode == PlaybackMode.RepeatPlaylist && _queue.Songs.Count == 1))
         {
             Seek(0);
-            SetPlayback(true);
+            SetPlayback(!pausedForMatch);
         }
-        else if (!MoveTrack(1, automatic: true))
+        else if (pausedForMatch && _queue.Move(_current, 1, automatic: true) is { } next)
         {
+            _pubgPausedSong = next;
+            OpenSong(next, autoPlay: false);
+        }
+        else if (pausedForMatch || !MoveTrack(1, automatic: true))
+        {
+            _pubgPausedSong = null;
             SetPlayback(false);
             Seek(0);
         }
@@ -1842,32 +1848,37 @@ public partial class MainWindow : Window
             CancelOnlinePlayback();
             if (!_shouldPlay || _current is not { } song) return;
             _pubgPausedSong = song;
-            _fadeClock.Stop();
-            _fadeFinished = null;
             SetPlayback(false);
             return;
         }
 
-        var paused = _pubgPausedSong;
-        _pubgPausedSong = null;
-        if (paused is not null && ReferenceEquals(_current, paused) && _player is not null)
+        if (_pubgPausedSong is { } paused && ReferenceEquals(_current, paused) && _player is not null)
             SetPlayback(true);
     }
 
     private void SetPlayback(bool playing, bool reveal = false)
     {
-        if (playing) _pubgPausedSong = null;
+        var forMatch = _pubgPausedSong is not null;
+        // Keep the resume intent until a buffering player is ready to start its fade.
+        if (playing && _ready) _pubgPausedSong = null;
         _shouldPlay = playing;
         _revealWhenPlaying = playing && (reveal || _revealWhenPlaying);
         if (_ready)
         {
+            _fadeClock.Stop();
+            _fadeFinished = null;
             if (playing)
             {
+                if (forMatch && !_audible)
+                {
+                    _gain = 0;
+                    ApplyAudioGain();
+                }
                 _player!.Play();
                 if (_player is null || !_ready) return;
                 _audible = true;
                 UpdatePlaybackActivity();
-                if (_preferences.FadeMusic) FadeTo(1);
+                if (forMatch || _preferences.FadeMusic) FadeTo(1, forMatch: forMatch);
                 else
                 {
                     _gain = 1;
@@ -1881,7 +1892,7 @@ public partial class MainWindow : Window
             }
             else
             {
-                if (_preferences.FadeMusic && _audible && _pubgPausedSong is null) FadeTo(0, PauseAudio);
+                if (_audible && (forMatch || _preferences.FadeMusic)) FadeTo(0, PauseAudio, forMatch);
                 else PauseAudio();
             }
         }
@@ -1897,8 +1908,9 @@ public partial class MainWindow : Window
         SavePlayback();
     }
 
-    private void FadeTo(double gain, Action? finished = null)
+    private void FadeTo(double gain, Action? finished = null, bool forMatch = false)
     {
+        _pubgFade = forMatch;
         _fadeFrom = _gain;
         _fadeTo = gain;
         _fadeFinished = finished;
@@ -1909,8 +1921,10 @@ public partial class MainWindow : Window
     private void AdvanceFade()
     {
         var elapsed = Stopwatch.GetElapsedTime(_fadeStart).TotalMilliseconds;
-        var fraction = Math.Clamp(elapsed / 300, 0, 1);
-        _gain = _fadeFrom + (_fadeTo - _fadeFrom) * fraction;
+        var duration = _pubgFade ? (_fadeTo == 0 ? 800 : 1200) : 300;
+        var fraction = Math.Clamp(elapsed / duration, 0, 1);
+        var progress = _pubgFade ? fraction * fraction * (3 - 2 * fraction) : fraction;
+        _gain = _fadeFrom + (_fadeTo - _fadeFrom) * progress;
         ApplyAudioGain();
         if (fraction < 1) return;
         _fadeClock.Stop();
@@ -2000,6 +2014,7 @@ public partial class MainWindow : Window
         }
         else
         {
+            if (_shouldPlay) _pubgPausedSong = null;
             SetPlayback(!_shouldPlay, reveal);
         }
 

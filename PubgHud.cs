@@ -5,15 +5,25 @@ using System.Runtime.InteropServices;
 
 namespace Otobiyori;
 
+internal enum PubgSignal { Unavailable, Waiting, Countdown, FinalSecond, BoardingTransition, Aircraft, TeamWarmup, TeamPlaying, Results }
+
 internal static class PubgHud
 {
-    internal static bool? Matches(Bitmap region, bool inMatch)
+    internal static PubgSignal Read(Bitmap region, bool inMatch, PubgSessionLog log)
     {
         var data = region.LockBits(new Rectangle(Point.Empty, region.Size), ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
         try
         {
-            if (!HasPicture(data)) return null;
-            return inMatch ? IsResultOrLobby(data) : HasAircraftSeats(data);
+            if (!HasPicture(data)) return PubgSignal.Unavailable;
+            if (inMatch)
+                return IsResultOrLobby(data) ? PubgSignal.Results : PubgSignal.Waiting;
+
+            var scale = data.Height / (1080 * PubgFrameCapture.StartHeight);
+            if (!log.IsDeathmatch && HasAircraftSeats(data, scale)) return PubgSignal.Aircraft;
+            if (ReadCountdown(data, scale) is { } countdown) return countdown;
+            if (!log.IsBattleRoyale && ReadTeamScore(data, scale) is { } score) return score;
+            if (!log.IsDeathmatch && HasAircraftBadge(data, scale)) return PubgSignal.Aircraft;
+            return PubgSignal.Waiting;
         }
         finally { region.UnlockBits(data); }
     }
@@ -30,10 +40,134 @@ internal static class PubgHud
         return false;
     }
 
-    private static bool HasAircraftSeats(BitmapData data)
+    // White text is sampled relative to the center of each packed HUD strip.
+    private static bool IsWhite(BitmapData data, int x, int y)
+    {
+        var rgb = Marshal.ReadInt32(data.Scan0 + y * data.Stride, x * 4);
+        var r = (rgb >> 16) & 255;
+        var g = (rgb >> 8) & 255;
+        var b = rgb & 255;
+        var minimum = Math.Min(r, Math.Min(g, b));
+        return minimum > 170 && Math.Max(r, Math.Max(g, b)) - minimum < 65;
+    }
+
+    private static PubgSignal? ReadCountdown(BitmapData data, double scale)
+    {
+        var center = data.Width / 2;
+        var strip = (int)Math.Round(1080 * scale * PubgFrameCapture.ScoreHeight);
+        int X(int offset) => center + (int)Math.Round(offset * scale);
+        int Y(int position) => strip + (int)Math.Round((position - 540) * scale);
+
+        // The centered separator and digits are identical across lobby languages.
+        PubgSignal? CountdownAt(int line)
+        {
+            var half = X(80) - center;
+            var offset = Math.Max(2, (int)Math.Round(4 * scale));
+            var contrast = 0;
+            for (var y = Y(line - 3); y <= Y(line + 3); y++)
+            {
+                var bright = 0;
+                for (var x = center - half; x < center + half; x++)
+                {
+                    var p = data.Scan0 + y * data.Stride + x * 4 + 1;
+                    var value = Marshal.ReadByte(p);
+                    if (value > 125 && value - Math.Min(Marshal.ReadByte(p - offset * data.Stride),
+                            Marshal.ReadByte(p + offset * data.Stride)) > 35) bright++;
+                }
+                contrast = Math.Max(contrast, bright);
+            }
+            if (contrast < half) return null;
+
+            var rows = 0;
+            var narrowRows = 0;
+            var top = Y(line + 16);
+            var bottom = Y(line + 66);
+            var left = X(-33);
+            var right = X(33);
+            var thin = X(6) - center;
+            for (var row = top; row < bottom; row++)
+            {
+                var ink = 0;
+                var middle = 0;
+                for (var x = left; x < right; x++)
+                {
+                    if (!IsWhite(data, x, row)) continue;
+                    ink++;
+                    if (Math.Abs(x - center) <= thin) middle++;
+                }
+                if (ink >= 3 * scale && ink <= 56 * scale) rows++;
+                if (middle >= 4 * scale && ink - middle <= 2 * scale) narrowRows++;
+            }
+            if (rows <= (bottom - top) * 0.74) return null;
+            return narrowRows > (bottom - top) * 0.77 ? PubgSignal.FinalSecond : PubgSignal.Countdown;
+        }
+
+        return CountdownAt(603) ?? CountdownAt(655);
+    }
+
+    private static PubgSignal? ReadTeamScore(BitmapData data, double scale)
+    {
+        var center = data.Width / 2;
+        int X(int offset) => center + (int)Math.Round(offset * scale);
+        int Y(int offset) => (int)Math.Round(offset * scale);
+        double Ink(int left, int top, int right, int bottom)
+        {
+            var hits = 0;
+            var total = 0;
+            for (var y = Y(top); y < Y(bottom); y++)
+            for (var x = X(left); x < X(right); x++)
+            {
+                if (IsWhite(data, x, y)) hits++;
+                total++;
+            }
+            return total == 0 ? 0 : (double)hits / total;
+        }
+
+        // Goal score between the two team scores, followed by the round clock below it.
+        if (Ink(-10, 25, 10, 45) is < 0.24 or > 0.78 ||
+            Ink(-81, 25, -50, 45) is < 0.045 or > 0.55 || Ink(50, 25, 81, 45) is < 0.045 or > 0.55 ||
+            Ink(-24, 57, -2, 78) is < 0.19 or > 0.76 || Ink(2, 57, 24, 78) is < 0.19 or > 0.76)
+            return null;
+
+        // The clock reads 00:00 throughout pre-round preparation. Its four zeros have hollow centers.
+        foreach (var x in new[] { -19, -8, 7, 18 })
+            if (Ink(x - 1, 62, x + 2, 72) > 0.24) return PubgSignal.TeamPlaying;
+
+        // Both teams can already have points during a late join.
+        var filled = 0;
+        for (var offset = 80; offset < 118; offset++)
+        {
+            var row = data.Scan0 + Y(32) * data.Stride;
+            var blue = Marshal.ReadInt32(row, X(-offset) * 4);
+            var red = Marshal.ReadInt32(row, X(offset) * 4);
+            if ((blue & 255) - ((blue >> 16) & 255) > 50 && ((red >> 16) & 255) - (red & 255) > 60) filled++;
+        }
+        return filled >= 5 ? PubgSignal.TeamPlaying : PubgSignal.TeamWarmup;
+    }
+
+    private static bool HasAircraftBadge(BitmapData data, double scale)
+    {
+        // The plane beside a squad member remains visible on flights with very few occupied seats.
+        int X(int offset) => (int)Math.Round(offset * scale);
+        bool Mark(int x, int y) => IsWhite(data, X(x), y);
+        for (var player = 0; player < 4; player++)
+        {
+            var wing = data.Height - X(44 + player * 38);
+            for (var y = wing - X(3); y <= wing + X(3); y++)
+            {
+                if (!Mark(18, y) || !Mark(8, y) || !Mark(28, y)) continue;
+                if (!Mark(18, y - X(7)) || !Mark(18, y + X(6))) continue;
+                if (Mark(10, y + X(5)) || Mark(26, y + X(5)) ||
+                    Mark(10, y - X(6)) || Mark(26, y - X(6))) continue;
+                if (Mark(15, y + X(10)) && Mark(21, y + X(10))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool HasAircraftSeats(BitmapData data, double scale)
     {
         // The cabin moves horizontally between solo and squad. Its dimensions follow the viewport height.
-        var scale = data.Height / (1080 * PubgFrameCapture.CabinHeight);
         int Pixels(int units) => (int)Math.Round(units * scale);
         var top = data.Height - Pixels(228);
         var bottom = data.Height - Pixels(99);
@@ -129,6 +263,14 @@ internal static class PubgHud
         if (report is > 0.018 and < 0.14 &&
             Fraction(X(69), Y(5), X(29), Y(12), White) is > 0.036 and < 0.42 &&
             Fraction(X(25), Y(3), X(43), Y(13), Dark) > 0.86) return true;
+
+        // The final TDM report has two team headings below a centered victory/defeat title.
+        // The equipment picker and the live scoreboard place their team headings much higher.
+        var center = width / 2;
+        if (center > Y(38) &&
+            Fraction(center - Y(36), Y(30), Y(23), Y(3), (r, g, b) => b - r > 46 && b - g > 18) > 0.45 &&
+            Fraction(center + Y(13), Y(30), Y(23), Y(3), (r, g, b) => r - b > 55 && r - g > 40) > 0.36 &&
+            Fraction(center - Y(10), Y(21), Y(20), Y(6), White) is > 0.045 and < 0.65) return true;
 
         // The lobby uses a centered 16:9 menu even on a 16:10 display.
         var scale = Math.Min(width / 640.0, height / 360.0);

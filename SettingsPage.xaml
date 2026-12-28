@@ -131,7 +131,7 @@
                         <CheckBox x:Name="RememberPositionSetting" Style="{StaticResource SettingSwitch}" Content="记录播放进度" />
                         <CheckBox x:Name="FadeSetting" Style="{StaticResource SettingSwitch}" Content="音乐淡入淡出" />
                         <CheckBox x:Name="PauseDuringPubgSetting" Style="{StaticResource SettingSwitch}" Content="PUBG 对局中暂停音乐"
-                                  ToolTip="单排、双排、四排和排位优先识别上飞机。街机等模式通过对局加载日志暂停，结算或离局后续播。" />
+                                  ToolTip="匹配、排位和激战大逃杀上飞机时淡出暂停。死斗在倒计时结束或中途加入时暂停，离局后淡入续播。" />
                         <TextBlock x:Name="PubgStatus" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,6"
                                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
                                    Text="等待 PUBG 对局">

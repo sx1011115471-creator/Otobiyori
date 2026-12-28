@@ -52,7 +52,7 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
         var missingFrames = 0;
         var lastPicture = "";
         var gameRunning = false;
-        var reason = "";
+        var signal = PubgSignal.Unavailable;
         try
         {
             while (!token.IsCancellationRequested)
@@ -65,13 +65,7 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                     var window = ForegroundGame(out var running);
                     if (running && !gameRunning) log.Reset(GameStarted(now));
                     gameRunning = running;
-                    var justEnded = running && log.Update(now) && match.Active;
-                    if (justEnded) match.End();
-                    if (running && !match.Active && !justEnded && log.ShouldPause(now))
-                    {
-                        reason = log.ModeLabel + " · 已通过对局日志识别";
-                        match.Start();
-                    }
+                    if (running && log.Update(now)) match.End();
                     if (window == IntPtr.Zero)
                     {
                         capture.Dispose();
@@ -83,8 +77,8 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                     else
                     {
                         using var frame = capture.Capture(window, match.Active);
-                        var detection = frame is null ? null : PubgHud.Matches(frame, match.Active);
-                        if (detection is null)
+                        signal = frame is null ? PubgSignal.Unavailable : PubgHud.Read(frame, match.Active, log);
+                        if (signal == PubgSignal.Unavailable)
                         {
                             match.NoFrame(gameRunning: true);
                             missingFrames++;
@@ -95,14 +89,12 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                             missingFrames = 0;
                             lastPicture = $"已读取 PUBG 画面（{capture.ClientSize.Width} × {capture.ClientSize.Height}）";
                             var wasActive = match.Active;
-                            match.Observe(detection.Value);
-                            if (match.Active && !wasActive)
-                                reason = "已识别运输机座位图";
-                            else if (!match.Active && wasActive)
-                                log.Finish();
+                            match.Observe(signal, log.IsBattleRoyale);
+                            if (!match.Active && wasActive) log.Finish();
                         }
 
-                        delay = match.Confirming ? 350 : match.Active ? 2000 : 800;
+                        delay = match.Confirming ? 180 : match.Active ? 1500 :
+                            signal is PubgSignal.Countdown or PubgSignal.FinalSecond or PubgSignal.TeamWarmup ? 250 : 500;
                         status = missingFrames >= 4 ? lastPicture : "正在识别 PUBG 对局";
                     }
                 }
@@ -116,9 +108,19 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                 }
 
                 var active = match.Active;
-                if (active) status = reason + "，等待结算或离局";
-                else if (gameRunning && log.WaitingForPlane)
-                    status = lastPicture.Length > 0 ? $"{lastPicture} · 等待上飞机" : "大逃杀地图已载入 · 等待上飞机";
+                if (active) status = match.StartSignal switch
+                {
+                    PubgSignal.TeamPlaying => "死斗进行中 · 等待结算或离局",
+                    PubgSignal.BoardingTransition => "开局倒计时已结束 · 等待结算或离局",
+                    _ => "已识别运输机 · 等待结算或离局",
+                };
+                else if (gameRunning && lastPicture.Length > 0 && missingFrames < 4)
+                {
+                    var phase = signal is PubgSignal.Countdown or PubgSignal.FinalSecond ? "开局倒计时中" :
+                        log.IsDeathmatch || signal == PubgSignal.TeamWarmup ? "等待死斗开打" :
+                        log.IsBattleRoyale ? $"{log.ModeLabel} · 等待上飞机" : "等待开局";
+                    status = $"{lastPicture} · {phase}";
+                }
                 if (lastStatus != status || previousMatch != active)
                 {
                     lastStatus = status;
@@ -179,38 +181,59 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
 internal sealed class PubgMatchState
 {
     private bool _missingGame;
-    internal bool Active { get; private set; }
-    internal bool Confirming { get; private set; }
-
-    internal void Start()
-    {
-        Active = true;
-        Confirming = false;
-        _missingGame = false;
-    }
+    private PubgSignal _pending;
+    private int _finalFrames;
+    private long _lastOne;
+    internal PubgSignal StartSignal { get; private set; }
+    internal bool Active => StartSignal != PubgSignal.Unavailable;
+    internal bool Confirming => _pending != PubgSignal.Unavailable;
 
     // Require a second frame of the same HUD before changing playback.
-    internal void Observe(bool matched)
+    internal void Observe(PubgSignal signal, bool battleRoyale)
     {
         _missingGame = false;
-        if (matched && Confirming)
+        // Some short IBR flights have very few occupied seats. Only use the countdown
+        // transition after seeing the final digit twice and then two clear frames.
+        if (!Active && battleRoyale && signal == PubgSignal.FinalSecond)
         {
-            Active = !Active;
-            Confirming = false;
+            _finalFrames++;
+            _lastOne = Environment.TickCount64;
         }
-        else Confirming = matched;
+        else if (!Active && battleRoyale && signal == PubgSignal.Waiting &&
+                 _finalFrames >= 2 && Environment.TickCount64 - _lastOne < 1500)
+        {
+            signal = PubgSignal.BoardingTransition;
+        }
+        else _finalFrames = 0;
+
+        var relevant = Active ? signal == PubgSignal.Results :
+            signal is PubgSignal.Aircraft or PubgSignal.BoardingTransition or PubgSignal.TeamPlaying;
+        if (!relevant)
+        {
+            _pending = PubgSignal.Unavailable;
+            return;
+        }
+        if (_pending != signal)
+        {
+            _pending = signal;
+            return;
+        }
+        StartSignal = Active ? PubgSignal.Unavailable : signal;
+        _pending = PubgSignal.Unavailable;
+        _finalFrames = 0;
     }
 
     internal void NoFrame(bool gameRunning)
     {
-        Confirming = false;
+        _pending = PubgSignal.Unavailable;
+        _finalFrames = 0;
         if (!gameRunning && _missingGame) End();
         _missingGame = !gameRunning;
     }
 
     internal void End()
     {
-        Active = false;
-        Confirming = false;
+        StartSignal = _pending = PubgSignal.Unavailable;
+        _finalFrames = 0;
     }
 }
