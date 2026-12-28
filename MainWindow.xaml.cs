@@ -102,7 +102,7 @@ public partial class MainWindow : Window
         };
         _notice = new TimedNotice(PlaybackNoticePanel, PlaybackNotice);
         _adaptiveVolume = new AdaptiveVolumeBalance(Dispatcher, ApplyAudioGain);
-        _pubgMatch = new PubgMatchMonitor(Dispatcher, OnPubgMatchChanged);
+        _pubgMatch = new PubgMatchMonitor(Dispatcher, OnPubgMatchChanged, status => SettingsContents.PubgStatus.Text = status);
         MiniCoverFaces.Show(ArtworkLibrary.Default, animate: false);
         ImportedLists.ItemsSource = _externalPlaylists;
         WireSeekSlider(SeekSlider);

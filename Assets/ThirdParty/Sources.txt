@@ -38,3 +38,15 @@ License and notices: WebView2-LICENSE.txt and WebView2-NOTICE.txt
 NetEase Cloud Music icon — Simple Icons 15.21.0 contributors
 Source: https://cdn.jsdelivr.net/npm/simple-icons@15.21.0/icons/neteasecloudmusic.svg
 License: SimpleIcons-CC0.txt. The NetEase Cloud Music mark belongs to its owner.
+
+Vortice.Direct3D11, Vortice.DXGI and Vortice.DirectX 3.8.3 — Amer Koleci and Contributors
+Source: https://github.com/amerkoleci/Vortice.Windows/tree/9e609cb9439c9872aa1b339f177e40ec96f77239
+License: Vortice-MIT.txt
+
+Vortice.Mathematics 2.1.0 — Amer Koleci and contributors
+Source: https://github.com/amerkoleci/Vortice.Mathematics/tree/fa05ec6dcba48f3f7331791da6dc7f3d866b2ad6
+License: Vortice.Mathematics-MIT.txt
+
+SharpGen.Runtime and SharpGen.Runtime.COM 2.4.2-beta — Alexandre Mutel, Jeremy Koritzinsky and Amer Koleci
+Source: https://github.com/SharpGenTools/SharpGenTools/tree/6990bcafe124a4c22515ad19cee5a081da8db67b
+License: SharpGen-MIT.txt

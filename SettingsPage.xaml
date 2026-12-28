@@ -131,7 +131,21 @@
                         <CheckBox x:Name="RememberPositionSetting" Style="{StaticResource SettingSwitch}" Content="记录播放进度" />
                         <CheckBox x:Name="FadeSetting" Style="{StaticResource SettingSwitch}" Content="音乐淡入淡出" />
                         <CheckBox x:Name="PauseDuringPubgSetting" Style="{StaticResource SettingSwitch}" Content="PUBG 对局中暂停音乐"
-                                  ToolTip="需加载随软件附带的 Overwolf 组件。上飞机时暂停，比赛结算或回大厅后继续播放。" />
+                                  ToolTip="在 PUBG 位于前台时，本地识别飞机座位图、结算和大厅画面。只恢复本次自动暂停的音乐。" />
+                        <TextBlock x:Name="PubgStatus" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,6"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                                   Text="等待 PUBG 进入前台">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsChecked, ElementName=PauseDuringPubgSetting}" Value="True">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
                         <CheckBox x:Name="SystemVolumeSetting" Style="{StaticResource SettingSwitch}" Content="跟随系统音量" />
                         <CheckBox x:Name="AdaptiveVolumeSetting" Content="自适应音量平衡"
                                   ToolTip="前台声音稳定后按轻、中、强三档降低音量，短暂停顿保持当前档位。跟随系统音量开启时暂停自适应。"

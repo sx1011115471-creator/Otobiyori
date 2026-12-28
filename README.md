@@ -10,7 +10,15 @@
 dotnet publish .\Otobiyori.csproj -c Release -r win-x64 --self-contained true -o .\dist\Otobiyori
 ```
 
-启动 `dist\Otobiyori\Otobiyori.exe`。网易云内嵌授权页需要 Microsoft Edge WebView2 Runtime。PUBG 自动暂停是可选功能，默认关闭，随发布目录附有 Overwolf 组件和使用说明。
+启动 `dist\Otobiyori\Otobiyori.exe`。网易云内嵌授权页需要 Microsoft Edge WebView2 Runtime。
+
+## PUBG 对局自动暂停
+
+从 0.19.25 开始，在「设置 → 播放」打开「PUBG 对局中暂停音乐」即可使用，无需安装 Overwolf。该选项默认关闭。
+
+当 PUBG 位于前台时，音日和通过 Windows DXGI 在本机识别游戏画面的局部区域。连续两次识别到运输机座位图后，播放器暂停音乐并保留进度。识别到结算画面或大厅、在本地游戏日志中检测到离局标记，或游戏退出时，播放器会恢复本次自动暂停的曲目。手动暂停的曲目保持暂停。
+
+识别过程中的画面仅在内存中处理。切回音日和时，可以在开关下方查看画面读取状态。若独占全屏下持续读不到画面，可尝试无边框窗口模式。
 
 ## 音频与第三方素材
 
