@@ -131,10 +131,10 @@
                         <CheckBox x:Name="RememberPositionSetting" Style="{StaticResource SettingSwitch}" Content="记录播放进度" />
                         <CheckBox x:Name="FadeSetting" Style="{StaticResource SettingSwitch}" Content="音乐淡入淡出" />
                         <CheckBox x:Name="PauseDuringPubgSetting" Style="{StaticResource SettingSwitch}" Content="PUBG 对局中暂停音乐"
-                                  ToolTip="在 PUBG 位于前台时，本地识别飞机座位图、结算和大厅画面。只恢复本次自动暂停的音乐。" />
+                                  ToolTip="单排、双排、四排和排位优先识别上飞机。街机等模式通过对局加载日志暂停，结算或离局后续播。" />
                         <TextBlock x:Name="PubgStatus" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,0,0,6"
                                    TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
-                                   Text="等待 PUBG 进入前台">
+                                   Text="等待 PUBG 对局">
                             <TextBlock.Style>
                                 <Style TargetType="TextBlock">
                                     <Setter Property="Visibility" Value="Collapsed" />

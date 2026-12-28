@@ -1,7 +1,6 @@
 // BY @YUZUCREATION
 using System.ComponentModel;
 using System.Diagnostics;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
 
@@ -24,7 +23,7 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
 
         var session = new CancellationTokenSource();
         _session = session;
-        showStatus("等待 PUBG 进入前台");
+        showStatus("等待 PUBG 对局");
         _ = Task.Run(() => Watch(session));
     }
 
@@ -52,6 +51,8 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
         var previousMatch = false;
         var missingFrames = 0;
         var lastPicture = "";
+        var gameRunning = false;
+        var reason = "";
         try
         {
             while (!token.IsCancellationRequested)
@@ -60,16 +61,24 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                 string status;
                 try
                 {
+                    var now = DateTime.UtcNow;
                     var window = ForegroundGame(out var running);
-                    if (match.Active && log.HasLeftMatch()) match.End();
+                    if (running && !gameRunning) log.Reset(GameStarted(now));
+                    gameRunning = running;
+                    var justEnded = running && log.Update(now) && match.Active;
+                    if (justEnded) match.End();
+                    if (running && !match.Active && !justEnded && log.ShouldPause(now))
+                    {
+                        reason = log.ModeLabel + " · 已通过对局日志识别";
+                        match.Start();
+                    }
                     if (window == IntPtr.Zero)
                     {
                         capture.Dispose();
                         missingFrames = 0;
                         match.NoFrame(running);
                         if (!running) lastPicture = "";
-                        status = match.Active ? "对局中 · 等待游戏返回前台或离局" :
-                            lastPicture.Length > 0 ? lastPicture : "等待 PUBG 进入前台";
+                        status = lastPicture.Length > 0 ? lastPicture : "等待 PUBG 对局";
                     }
                     else
                     {
@@ -87,16 +96,19 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                             lastPicture = $"已读取 PUBG 画面（{capture.ClientSize.Width} × {capture.ClientSize.Height}）";
                             var wasActive = match.Active;
                             match.Observe(detection.Value);
-                            if (match.Active && !wasActive) log.MarkStart();
+                            if (match.Active && !wasActive)
+                                reason = "已识别运输机座位图";
+                            else if (!match.Active && wasActive)
+                                log.Finish();
                         }
 
                         delay = match.Confirming ? 350 : match.Active ? 2000 : 800;
-                        status = missingFrames >= 4 ? lastPicture :
-                            match.Active ? "已识别对局 · 等待结算或返回大厅" : "正在识别 PUBG 运输机座位图";
+                        status = missingFrames >= 4 ? lastPicture : "正在识别 PUBG 对局";
                     }
                 }
                 catch (Exception error) when (error is Win32Exception or InvalidOperationException or ExternalException or
-                                              ArgumentException or NotSupportedException)
+                                              ArgumentException or NotSupportedException or UnauthorizedAccessException or
+                                              System.Security.SecurityException or SharpGen.Runtime.SharpGenException)
                 {
                     capture.Dispose();
                     match.NoFrame(gameRunning: true);
@@ -104,6 +116,9 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                 }
 
                 var active = match.Active;
+                if (active) status = reason + "，等待结算或离局";
+                else if (gameRunning && log.WaitingForPlane)
+                    status = lastPicture.Length > 0 ? $"{lastPicture} · 等待上飞机" : "大逃杀地图已载入 · 等待上飞机";
                 if (lastStatus != status || previousMatch != active)
                 {
                     lastStatus = status;
@@ -138,6 +153,25 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
         }
     }
 
+    private static DateTime GameStarted(DateTime now)
+    {
+        DateTime? earliest = null;
+        foreach (var game in Process.GetProcessesByName("TslGame"))
+        {
+            using (game)
+            {
+                try
+                {
+                    var started = game.StartTime.ToUniversalTime();
+                    if (earliest is null || started < earliest) earliest = started;
+                }
+                catch (Exception error) when (error is Win32Exception or InvalidOperationException or NotSupportedException or
+                                              UnauthorizedAccessException or System.Security.SecurityException) { }
+            }
+        }
+        return earliest ?? now.AddSeconds(-30);
+    }
+
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
 }
@@ -147,6 +181,13 @@ internal sealed class PubgMatchState
     private bool _missingGame;
     internal bool Active { get; private set; }
     internal bool Confirming { get; private set; }
+
+    internal void Start()
+    {
+        Active = true;
+        Confirming = false;
+        _missingGame = false;
+    }
 
     // Require a second frame of the same HUD before changing playback.
     internal void Observe(bool matched)
@@ -171,44 +212,5 @@ internal sealed class PubgMatchState
     {
         Active = false;
         Confirming = false;
-    }
-}
-
-internal sealed class PubgSessionLog
-{
-    private static readonly string LogPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "TslGame", "Saved", "Logs", "TslGame.log");
-    private long _position = -1;
-
-    // Only follow new output after the plane was actually seen. Old sessions cannot end this one.
-    internal void MarkStart()
-    {
-        _position = -1;
-        HasLeftMatch();
-    }
-
-    internal bool HasLeftMatch()
-    {
-        ReadOnlySpan<byte> marker = "Command not recognized: Stat DumpHitches -stop"u8;
-        try
-        {
-            using var log = new FileStream(LogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            var length = log.Length;
-            if (_position < 0 || length <= _position)
-            {
-                _position = length;
-                return false;
-            }
-
-            // Include a partial final line from the previous read, including split markers.
-            var start = Math.Max(0, _position - marker.Length + 1);
-            log.Position = Math.Max(start, length - 65536);
-            var bytes = new byte[length - log.Position];
-            log.ReadExactly(bytes);
-            _position = length;
-            var stop = bytes.AsSpan().LastIndexOf(marker);
-            return stop >= 0 && stop > bytes.AsSpan().LastIndexOf("JoinToDedicatedServer()"u8);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 }
