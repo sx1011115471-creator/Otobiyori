@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Diagnostics;
 using System.IO;
 using System.IO.Pipes;

@@ -1,4 +1,4 @@
-<!-- BY @YUZUCREATION -->
+<!-- @daoko -->
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -7,9 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.19.27</Version>
+    <Version>0.19.28</Version>
     <Product>音日和</Product>
-    <Description>BY @YUZUCREATION</Description>
+    <Description>@daoko</Description>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\Brand\Otobiyori.ico</ApplicationIcon>
   </PropertyGroup>

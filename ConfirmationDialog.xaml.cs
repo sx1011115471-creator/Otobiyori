@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Windows;
 
 namespace Otobiyori;

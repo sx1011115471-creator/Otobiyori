@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 namespace Otobiyori;
 
 internal enum PlaybackMode

@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -35,7 +35,7 @@ internal sealed class PubgSessionLog
 
     internal void Finish() => _mode = null;
 
-    internal bool Update(DateTime now)
+    internal bool Update(DateTime now, DateTime? startedUtc)
     {
         try
         {
@@ -51,12 +51,12 @@ internal sealed class PubgSessionLog
             if (lastLine < 0) return false;
             // Leave a partly written line for the next poll.
             _position = offset + lastLine + 1;
-            return ReadEvents(bytes.AsSpan(0, lastLine + 1), now);
+            return ReadEvents(bytes.AsSpan(0, lastLine + 1), now, startedUtc);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private bool ReadEvents(ReadOnlySpan<byte> bytes, DateTime now)
+    private bool ReadEvents(ReadOnlySpan<byte> bytes, DateTime now, DateTime? startedUtc)
     {
         var ended = false;
         foreach (var range in bytes.Split((byte)'\n'))
@@ -64,20 +64,21 @@ internal sealed class PubgSessionLog
             var line = bytes[range];
             if (line.Length < 26 || line[0] != '[') continue;
             var joining = line.IndexOf("UTslGameInstance::JoinToDedicatedServer()"u8) >= 0;
-            var leaving = line.IndexOf("Stat DumpHitches -stop"u8) >= 0;
+            var leaving = line.TrimEnd((byte)'\r').EndsWith("Command not recognized: Stat DumpHitches -stop"u8);
             if (!joining && !leaving) continue;
             if (!DateTime.TryParseExact(Encoding.ASCII.GetString(line.Slice(1, 23)), "yyyy.MM.dd-HH.mm.ss:fff",
                     CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var time) ||
-                time < _earliest || time > now.AddSeconds(5)) continue;
+                time < _earliest || time > now.AddSeconds(1)) continue;
 
             if (leaving)
             {
+                // Late writes and log rotation can replay an earlier round after we paused.
+                if (startedUtc is { } start && time <= start) continue;
+                ended |= _mode is not null && startedUtc.HasValue;
                 Finish();
-                ended = true;
             }
             else if (joining)
             {
-                ended |= _mode is not null;
                 _mode = ReadMode(line);
             }
         }

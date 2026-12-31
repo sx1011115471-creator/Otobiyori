@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Windows;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;

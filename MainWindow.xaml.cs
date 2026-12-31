@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -72,6 +72,7 @@ public partial class MainWindow : Window
     private readonly AdaptiveVolumeBalance _adaptiveVolume;
     private readonly PubgMatchMonitor _pubgMatch;
     private Song? _pubgPausedSong;
+    private int _pubgRound;
     private bool _confirmingClose;
     private (IntPtr Foreground, uint LastInput) _entranceInput;
     private bool _exitConfirmed;
@@ -1374,6 +1375,7 @@ public partial class MainWindow : Window
         bool forceOnline = false)
     {
         if (_importing || (!forceOnline && !_preferences.AutoFillSources && !_preferences.DownloadMissing)) return;
+        var requestedRound = _pubgRound;
         var local = _preferences.AutoFillSources || forceOnline;
         var lists = _externalPlaylists.Where(list =>
             (forceOnline ? list.Id.StartsWith("netease:", StringComparison.Ordinal) :
@@ -1423,8 +1425,9 @@ public partial class MainWindow : Window
 
             if (requested is { HasAudio: true } && _visibleRows.FirstOrDefault(row => row.Song == requested) is { } restored)
             {
-                if (appendAfterFill) AppendTrack(restored);
-                else if (playAfterFill) PlayRow(restored);
+                // A pending play request from before boarding must not override the game's pause.
+                if (appendAfterFill && (_current is not null || requestedRound == _pubgRound)) AppendTrack(restored);
+                else if (playAfterFill && requestedRound == _pubgRound) PlayRow(restored);
             }
         }
         catch (OperationCanceledException) when (_windowLifetime.IsCancellationRequested) { }
@@ -1845,6 +1848,7 @@ public partial class MainWindow : Window
     {
         if (inMatch)
         {
+            _pubgRound++;
             CancelOnlinePlayback();
             if (!_shouldPlay || _current is not { } song) return;
             _pubgPausedSong = song;

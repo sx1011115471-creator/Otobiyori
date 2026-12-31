@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;

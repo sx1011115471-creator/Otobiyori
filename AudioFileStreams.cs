@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.IO;
 using NAudio.Vorbis;
 using NAudio.Wave;

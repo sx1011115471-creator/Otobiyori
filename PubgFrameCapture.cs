@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
@@ -19,14 +19,20 @@ internal sealed class PubgFrameCapture : IDisposable
     private OutputDescription _output;
     internal Size ClientSize { get; private set; }
 
-    internal const double ResultsHeight = 0.34;
+    internal const double ResultsHeight = 0.46;
     internal const double StartHeight = 0.55;
     internal const double ScoreHeight = 0.09;
 
     // Pack the score clock, countdown and cabin into one small GPU readback, all from the same frame.
     internal static Rectangle[] Regions(int width, int height, bool inMatch)
     {
-        if (inMatch) return [new Rectangle(0, 0, width, (int)Math.Round(height * ResultsHeight))];
+        if (inMatch)
+        {
+            // Keep the result header and its bottom action bar in the same frame.
+            var footer = (int)Math.Round(height * 0.12);
+            var header = (int)Math.Round(height * ResultsHeight) - footer;
+            return [new Rectangle(0, 0, width, header), new Rectangle(0, height - footer, width, footer)];
+        }
         var band = Math.Min(width, height / 2);
         var center = (width - band) / 2;
         var score = (int)Math.Round(height * ScoreHeight);

@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Runtime.InteropServices;
 
 namespace Otobiyori;

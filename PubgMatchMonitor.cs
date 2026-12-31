@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -63,15 +63,23 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                 {
                     var now = DateTime.UtcNow;
                     var window = ForegroundGame(out var running);
-                    if (running && !gameRunning) log.Reset(GameStarted(now));
-                    gameRunning = running;
-                    if (running && log.Update(now)) match.End();
+                    if (running && !gameRunning)
+                    {
+                        log.Reset(GameStarted(now));
+                        gameRunning = true;
+                    }
+                    if (running && log.Update(now, match.StartedUtc)) match.End();
                     if (window == IntPtr.Zero)
                     {
                         capture.Dispose();
                         missingFrames = 0;
                         match.NoFrame(running);
-                        if (!running) lastPicture = "";
+                        if (match.GameExited)
+                        {
+                            gameRunning = false;
+                            lastPicture = "";
+                            log.Finish();
+                        }
                         status = lastPicture.Length > 0 ? lastPicture : "等待 PUBG 对局";
                     }
                     else
@@ -89,11 +97,11 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
                             missingFrames = 0;
                             lastPicture = $"已读取 PUBG 画面（{capture.ClientSize.Width} × {capture.ClientSize.Height}）";
                             var wasActive = match.Active;
-                            match.Observe(signal, log.IsBattleRoyale);
+                            match.Observe(signal, log.IsBattleRoyale, now);
                             if (!match.Active && wasActive) log.Finish();
                         }
 
-                        delay = match.Confirming ? 180 : match.Active ? 1500 :
+                        delay = match.Active ? (match.Confirming ? 650 : 1500) : match.Confirming ? 180 :
                             signal is PubgSignal.Countdown or PubgSignal.FinalSecond or PubgSignal.TeamWarmup ? 250 : 500;
                         status = missingFrames >= 4 ? lastPicture : "正在识别 PUBG 对局";
                     }
@@ -180,35 +188,42 @@ internal sealed class PubgMatchMonitor(Dispatcher dispatcher, Action<bool> match
 
 internal sealed class PubgMatchState
 {
-    private bool _missingGame;
+    private int _missingGamePolls;
     private PubgSignal _pending;
+    private int _endFrames;
+    private long _endFirstSeen;
     private int _finalFrames;
     private long _lastOne;
     internal PubgSignal StartSignal { get; private set; }
+    internal DateTime? StartedUtc { get; private set; }
+    internal bool GameExited => _missingGamePolls >= 4;
     internal bool Active => StartSignal != PubgSignal.Unavailable;
     internal bool Confirming => _pending != PubgSignal.Unavailable;
 
-    // Require a second frame of the same HUD before changing playback.
-    internal void Observe(PubgSignal signal, bool battleRoyale)
+    internal void Observe(PubgSignal signal, bool battleRoyale, DateTime now)
     {
-        _missingGame = false;
+        _missingGamePolls = 0;
+        if (Active)
+        {
+            ObserveEnd(signal);
+            return;
+        }
+
         // Some short IBR flights have very few occupied seats. Only use the countdown
         // transition after seeing the final digit twice and then two clear frames.
-        if (!Active && battleRoyale && signal == PubgSignal.FinalSecond)
+        if (battleRoyale && signal == PubgSignal.FinalSecond)
         {
             _finalFrames++;
             _lastOne = Environment.TickCount64;
         }
-        else if (!Active && battleRoyale && signal == PubgSignal.Waiting &&
+        else if (battleRoyale && signal == PubgSignal.Waiting &&
                  _finalFrames >= 2 && Environment.TickCount64 - _lastOne < 1500)
         {
             signal = PubgSignal.BoardingTransition;
         }
         else _finalFrames = 0;
 
-        var relevant = Active ? signal == PubgSignal.Results :
-            signal is PubgSignal.Aircraft or PubgSignal.BoardingTransition or PubgSignal.TeamPlaying;
-        if (!relevant)
+        if (signal is not (PubgSignal.Aircraft or PubgSignal.BoardingTransition or PubgSignal.TeamPlaying))
         {
             _pending = PubgSignal.Unavailable;
             return;
@@ -218,22 +233,46 @@ internal sealed class PubgMatchState
             _pending = signal;
             return;
         }
-        StartSignal = Active ? PubgSignal.Unavailable : signal;
+        StartSignal = signal;
+        StartedUtc = now;
         _pending = PubgSignal.Unavailable;
         _finalFrames = 0;
+    }
+
+    private void ObserveEnd(PubgSignal signal)
+    {
+        // Evidence from different modes or different pages cannot accumulate.
+        var valid = signal == PubgSignal.Lobby || (StartSignal == PubgSignal.TeamPlaying
+            ? signal == PubgSignal.DeathmatchResults
+            : signal is PubgSignal.BattleResults or PubgSignal.SquadReport);
+        if (!valid)
+        {
+            _pending = PubgSignal.Unavailable;
+            return;
+        }
+
+        if (_pending != signal)
+        {
+            _pending = signal;
+            _endFirstSeen = Environment.TickCount64;
+            _endFrames = 1;
+            return;
+        }
+        if (++_endFrames >= 4 && Environment.TickCount64 - _endFirstSeen >= 1800) End();
     }
 
     internal void NoFrame(bool gameRunning)
     {
         _pending = PubgSignal.Unavailable;
         _finalFrames = 0;
-        if (!gameRunning && _missingGame) End();
-        _missingGame = !gameRunning;
+        _missingGamePolls = gameRunning ? 0 : Math.Min(4, _missingGamePolls + 1);
+        if (GameExited) End();
     }
 
     internal void End()
     {
         StartSignal = _pending = PubgSignal.Unavailable;
+        StartedUtc = null;
         _finalFrames = 0;
     }
 }

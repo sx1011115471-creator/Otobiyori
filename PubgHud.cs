@@ -1,11 +1,15 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace Otobiyori;
 
-internal enum PubgSignal { Unavailable, Waiting, Countdown, FinalSecond, BoardingTransition, Aircraft, TeamWarmup, TeamPlaying, Results }
+internal enum PubgSignal
+{
+    Unavailable, Waiting, Countdown, FinalSecond, BoardingTransition, Aircraft, TeamWarmup, TeamPlaying,
+    BattleResults, SquadReport, DeathmatchResults, Lobby
+}
 
 internal static class PubgHud
 {
@@ -15,8 +19,7 @@ internal static class PubgHud
         try
         {
             if (!HasPicture(data)) return PubgSignal.Unavailable;
-            if (inMatch)
-                return IsResultOrLobby(data) ? PubgSignal.Results : PubgSignal.Waiting;
+            if (inMatch) return ReadEndScreen(data);
 
             var scale = data.Height / (1080 * PubgFrameCapture.StartHeight);
             if (!log.IsDeathmatch && HasAircraftSeats(data, scale)) return PubgSignal.Aircraft;
@@ -225,7 +228,7 @@ internal static class PubgHud
         return false;
     }
 
-    private static bool IsResultOrLobby(BitmapData data)
+    private static PubgSignal ReadEndScreen(BitmapData data)
     {
         var height = (int)Math.Round(data.Height / PubgFrameCapture.ResultsHeight);
         var width = data.Width;
@@ -233,6 +236,9 @@ internal static class PubgHud
         static bool Gold(int r, int g, int b) => r > 180 && g > 135 && r - g < 92 && r >= g && b < 110 && g - b > 75;
         static bool White(int r, int g, int b) => r >= 155 && g >= 155 && b >= 155;
         static bool Dark(int r, int g, int b) => r < 85 && g < 85 && b < 85;
+        static bool ButtonFill(int r, int g, int b) => r > 72 && g > 60 && r - b > 20 && g - b > 11 && r >= g && r < g * 1.52;
+
+        if (width >= height / 2 && ReadTeamScore(data, height / 1080.0) is not null) return PubgSignal.Waiting;
 
         double Fraction(int x, int y, int w, int h, Func<int, int, int, bool> accepts)
         {
@@ -251,37 +257,61 @@ internal static class PubgHud
             return samples > 0 ? (double)hits / samples : 0;
         }
 
-        // Team result screen: rank in the top right and a wide gold heading on the left.
+        // A gold HUD or a sunset can imitate a result title. Also require the bottom-left
+        // action button, its light label and the contrasting margins around the button.
+        bool HasExitButton(int left, int bottom)
+        {
+            var unit = height / 1080.0;
+            int Px(int value) => (int)Math.Round(value * unit);
+            var x = Px(left);
+            var y = data.Height - Px(bottom);
+            if (x + Px(220) > data.Width || y < Px(10)) return false;
+            return Fraction(x + Px(8), y + Px(9), Px(174), Px(31), ButtonFill) > 0.54 &&
+                   Fraction(x + Px(47), y + Px(8), Px(101), Px(32), White) is > 0.025 and < 0.58 &&
+                   Fraction(x + Px(8), y - Px(9), Px(174), Px(6), ButtonFill) < 0.22 &&
+                   Fraction(x + Px(8), y + Px(55), Px(174), Px(6), ButtonFill) < 0.22 &&
+                   Fraction(x - Px(15), y + Px(9), Px(11), Px(31), ButtonFill) < 0.22 &&
+                   Fraction(x + Px(207), y + Px(9), Px(12), Px(31), ButtonFill) < 0.22;
+        }
+
         int X(int percent) => width * percent / 100;
         int Y(int percent) => height * percent / 100;
-        var rank = Fraction(X(78), Y(2), X(20), Y(11), Gold);
-        if (rank is > 0.018 and < 0.18 &&
-            Fraction(X(2), Y(12), X(45), Y(9), Gold) is > 0.042 and < 0.45) return true;
+        if (HasExitButton(60, 90))
+        {
+            // The first results page and the squad report put the rank on opposite sides.
+            if (Fraction(X(78), Y(2), X(20), Y(11), Gold) is > 0.018 and < 0.18 &&
+                Fraction(X(2), Y(12), X(45), Y(9), Gold) is > 0.042 and < 0.45)
+                return PubgSignal.BattleResults;
 
-        // The squad report moves the gold rank to the left and the heading to the right.
-        var report = Fraction(X(2), Y(5), X(14), Y(12), Gold);
-        if (report is > 0.018 and < 0.14 &&
-            Fraction(X(69), Y(5), X(29), Y(12), White) is > 0.036 and < 0.42 &&
-            Fraction(X(25), Y(3), X(43), Y(13), Dark) > 0.86) return true;
+            if (Fraction(X(2), Y(5), X(14), Y(12), Gold) is > 0.018 and < 0.14 &&
+                Fraction(X(69), Y(5), X(29), Y(12), White) is > 0.036 and < 0.42 &&
+                Fraction(X(25), Y(3), X(43), Y(13), Dark) > 0.86)
+                return PubgSignal.SquadReport;
+        }
 
         // The final TDM report has two team headings below a centered victory/defeat title.
         // The equipment picker and the live scoreboard place their team headings much higher.
         var center = width / 2;
-        if (center > Y(38) &&
+        if (center > Y(38) && HasExitButton(90, 110) &&
             Fraction(center - Y(36), Y(30), Y(23), Y(3), (r, g, b) => b - r > 46 && b - g > 18) > 0.45 &&
             Fraction(center + Y(13), Y(30), Y(23), Y(3), (r, g, b) => r - b > 55 && r - g > 40) > 0.36 &&
-            Fraction(center - Y(10), Y(21), Y(20), Y(6), White) is > 0.045 and < 0.65) return true;
+            Fraction(center - Y(10), Y(21), Y(20), Y(6), White) is > 0.045 and < 0.65)
+            return PubgSignal.DeathmatchResults;
 
         // The lobby uses a centered 16:9 menu even on a 16:10 display.
         var scale = Math.Min(width / 640.0, height / 360.0);
         var left = (width - 640 * scale) / 2;
         var top = (height - 360 * scale) / 2;
-        if (top + 24 * scale > data.Height) return false;
+        if (top + 24 * scale > data.Height) return PubgSignal.Waiting;
         double Logo(int x, int y, int w, int h) => Fraction((int)Math.Round(left + x * scale),
             (int)Math.Round(top + y * scale), (int)Math.Round(w * scale), (int)Math.Round(h * scale), White);
-        return Logo(34, 5, 12, 6) is > 0.12 and < 0.85 &&
+        var lobby = Logo(34, 5, 12, 6) is > 0.12 and < 0.85 &&
                Logo(20, 5, 13, 6) < 0.05 && Logo(47, 5, 13, 6) < 0.05 &&
                Logo(20, 12, 13, 7) is > 0.23 and < 0.78 && Logo(33, 12, 14, 7) is > 0.23 and < 0.78 &&
-               Logo(47, 12, 13, 7) is > 0.23 and < 0.78 && Logo(20, 20, 40, 3) < 0.05;
+               Logo(47, 12, 13, 7) is > 0.23 and < 0.78 && Logo(20, 20, 40, 3) < 0.05 &&
+               Logo(175, 9, 80, 9) > 0.012 &&
+               Fraction((int)(left + 165 * scale), (int)(top + 2 * scale), (int)(280 * scale),
+                   (int)(20 * scale), (r, g, b) => r < 110 && g < 110 && b < 110) > 0.78;
+        return lobby ? PubgSignal.Lobby : PubgSignal.Waiting;
     }
 }

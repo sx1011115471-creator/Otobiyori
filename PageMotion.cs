@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Shapes;

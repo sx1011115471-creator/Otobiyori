@@ -1,4 +1,4 @@
-// BY @YUZUCREATION
+// @daoko
 using NAudio.Dsp;
 using NAudio.Wave;
 
